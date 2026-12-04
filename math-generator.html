@@ -94,6 +94,15 @@
             })
         }
     }
+
+    if (new URLSearchParams(window.location.search).get("trim")) {
+        //trim list of expressions for debug purpose
+        knowledge.splice(4)
+    }
+
+
+
+
     function expr() { return knowledge[expressionIndex] }
 
     let autoConfirmationTimeoutId = 0
@@ -123,21 +132,29 @@
         if (knowledge.length == 0) {
             expression.textContent = "Win!"
             expression.style.color = "green"
-        } else if (knowledge.length == 1) {
-            expressionIndex = 0
         } else {
-            let prevExpressionIndex = expressionIndex
-            do {
-                expressionIndex = randomInclusive(0, Math.min(9, knowledge.length - 1))
-            } while (expressionIndex == prevExpressionIndex)
+            if (knowledge.length == 1) {
+                expressionIndex = 0
+            } else {
+                let prevExpressionIndex = expressionIndex
+
+                let options = new Array()
+                for (i = 0; i <= Math.min(9, knowledge.length - 1); i++) {
+                    if (i != prevExpressionIndex) {
+                        options.push(i)
+                    }
+                }
+                console.assert(options.length > 0, "No available expression to select.");
+
+                expressionIndex = options[randomInclusive(0, options.length - 1)]
+            }
 
             expression.textContent = `${expr().left}×${expr().right}=`
-            answer.value = ""
-            answer.style.color = ""
-            correctAnswer.value = ""
-
             expr().state = "demonstrated"
         }
+        answer.value = ""
+        answer.style.color = ""
+        correctAnswer.value = ""
         updateStats()
     }
 
@@ -200,7 +217,6 @@
             } else if (expr().state === "incorrectAnswerAccepted") {
                 //do nothing until correct answer is provided
             }
-
         }
     }
 
