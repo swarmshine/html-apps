@@ -191,6 +191,7 @@
             if (expr().state === "demonstrated") {
                 expr().state = "incorrectAnswerAccepted"
                 pushAndKeepLast5(expr().lastResults, false)
+                updateStats()
             } else if (expr().state === "incorrectAnswerAccepted") {
                 //do nothing until correct answer is provided
             }
