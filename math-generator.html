@@ -64,6 +64,8 @@
             <span id="correctAnswer" style="color: green;"></span>
             <span id="knowledge"></span>
         </div>
+        <div id="not_learned">
+        </div>
     </div>
 </body>
 <script>
@@ -71,6 +73,7 @@
     let answer = document.getElementById("answer")
     let correctAnswer = document.getElementById("correctAnswer")
     let knowledgeElement = document.getElementById("knowledge")
+    let notLearnedElement = document.getElementById("not_learned")
 
     let expressionIndex
     let knowledge = []
@@ -135,6 +138,9 @@
 
     function updateStats() {
         knowledgeElement.textContent = `${knowledge.length}/${knowledge.filter(e => e.lastResults.length > 0).length}`
+        notLearnedElement.innerText = knowledge.filter(e => e.lastResults.length > 0).map(e => `${e.left}×${e.right} [${e.lastResults.map(r => {
+            if (r) { return '✓' } else { return '✗' }
+        })}]`).join('\n')
     }
 
     function random(min, max) {
