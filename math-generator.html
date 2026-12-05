@@ -1,7 +1,6 @@
+<!-- This is a web page that teaches multiplication. -->
 <!DOCTYPE html>
 <html lang="en">
-<!-- Reload the page -->
-<!-- <meta http-equiv="Refresh" content="1"/> -->
 
 <head>
     <meta charset="UTF-8">
@@ -16,55 +15,15 @@
     }
 
     .container,
+    #timer,
     .expression,
     .expression input {
         font-size: clamp(16px, 16px + 6vw, 64px);
 
     }
-
-    /* .container {
-        no scrolls
-        box-sizing: border-box;
-        container-type: inline-size;
-        width: 100vw;
-        height: 100vh;
-        border: 5px dashed red;
-    }
-
-    .expression,
-    .expression input {
-        font-size: 1rem;
-        font-size: min(15vw, 85vh)
-            text-fit: grow consistent;
-            c clamp(1rem, 100vw, 100vw); 
-            font-size: clamp(1rem, min(100cqh, 100cqw, 100cqi, 100cqb), 100vw);
-    } 
-    */
 </style>
 
 <body>
-    <!-- font-size: clamp(1.5rem, calc(2cqw + 3cqh), 4rem);
-
-    font-size: clamp(1rem, min(var(--cow), var(--cqa)), 3rem);
-
-
- -->
-    <!-- 1 cqi = 1% of the container's inline width -->
-    <!-- clamp(1rem, 4vmin, 20vw) -->
-    <!-- try to use cqs? -->
-    <!-- .container {
-        /* 1. Tell the browser to observe this container's inline size (width) */
-        container-type: inline-size; 
-        width: 100%;
-        }
-
-        .text {
-        /* 2. Scale font size fluidly using container query units (cqi) */
-        font-size: clamp(1rem, 5cqi, 3rem);
-
-
-        style="display: block; text-fit: grow consistent;"
-} -->
     <div class="container">
         <div class="expression">
             <span id="expression"></span>
@@ -72,6 +31,7 @@
             <span id="correctAnswer" style="color: green;"></span>
             <span id="knowledge"></span>
         </div>
+        <div id="timer">00:00</div>
         <div id="not_learned">
         </div>
     </div>
@@ -82,6 +42,17 @@
     let correctAnswer = document.getElementById("correctAnswer")
     let knowledgeElement = document.getElementById("knowledge")
     let notLearnedElement = document.getElementById("not_learned")
+    let timerElement = document.getElementById("timer")
+
+    let pageLoadTime = Date.now()
+    function updateTimer() {
+        let secondsPassed = (Date.now() - pageLoadTime) / 1000
+        let min = Math.floor(secondsPassed / 60).toString().padStart(2, '0')
+        let sec = Math.floor(secondsPassed % 60).toString().padStart(2, '0')
+        timerElement.textContent = `${min}:${sec}`
+    }
+    let timePassedTimerIntervalId = setInterval(updateTimer, 1000)
+    updateTimer()
 
     let expressionIndex = 0
     let knowledge = []
@@ -101,7 +72,6 @@
         //trim list of expressions for debug purpose
         knowledge.splice(4)
     }
-
 
 
 
@@ -130,10 +100,15 @@
 
     selectNewExpression()
 
+    
+
+
     function selectNewExpression() {
         if (knowledge.length == 0) {
             expression.textContent = "Win!"
             expression.style.color = "green"
+            clearInterval(timePassedTimerIntervalId)
+            updateTimer()
         } else {
             if (knowledge.length == 1) {
                 expressionIndex = 0
