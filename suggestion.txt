@@ -1,3 +1,58 @@
+
+
+
+TODO: learn what composition even means
+TODO: search which option to take and whether preventDefault works proper with input and compostioned events
+
+
+A)
+
+
+input.addEventListener('input', (e) => {
+  if (allowedRegex.test(input.value)) {
+    // Input is valid: update our saved state
+    lastValidValue = input.value;
+    saveCursor();
+  } else {
+    // Input is invalid: revert DOM value and restore cursor
+    input.value = lastValidValue;
+    input.setSelectionRange(lastSelectionStart, lastSelectionEnd);
+  }
+});
+
+B)
+
+
+    function isAnswerLocked() {
+        return knowledge.length > 0 && expr().state === "correctAnswerEntered"
+    }
+
+    // First line of defence: cancels the edit where the browser allows it
+    // (desktop, iOS). On Android the event is often not cancelable.
+    answer.addEventListener('beforeinput', (event) => {
+        if (isAnswerLocked() && event.cancelable) {
+            event.preventDefault()
+        }
+    });
+
+    // The real lock: "input" fires after every edit, whatever the keyboard
+    // did, and before the browser paints. Putting the value back here undoes
+    // the edit invisibly, and the input keeps focus and the keyboard stays up.
+    function enforceAnswerValue() {
+        let allowed = isAnswerLocked()
+            ? String(expr().left * expr().right)
+            : answer.value.replace(/[^0-9]/g, "")
+        if (answer.value !== allowed) {
+            answer.value = allowed
+        }
+    }
+    answer.addEventListener('input', enforceAnswerValue)
+    // An IME may write its composed text once more when composition ends.
+    answer.addEventListener('compositionend', enforceAnswerValue)
+
+
+
+
 math-generator.html — hang report analysis and suggested fixes
 ================================================================
 
