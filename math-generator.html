@@ -1,8 +1,15 @@
-<!-- 
-	This is a web page that teaches multiplication. 
-	Users see the expression. Writes the anser. 
-	If the answer is incorrect, the correct answer shows up nearby.
-	Incorrectly written answer is remembered and being tried again. 
+<!--
+	MATH GENERATOR: a single-file multiplication table trainer.
+	No build step, no dependencies.
+
+	The user sees an expression ("7×8="), types the answer and presses Enter.
+	* Correct: the answer turns green for 750 ms, then the next expression is shown automatically.
+      User may not wait for 750ms and press Enter to immediately show the next expression. 
+	* Incorrect: the answer turns red and the correct answer shows up in green next to it. 
+      The user has to type the correct answer before moving on. 
+      The expression is remembered as "not learned" and will be asked again.
+	* When every expression is learned, "Win!" is shown and the timer stops.
+      Timer measure the time that the user take to finish the game.
 -->
 <!DOCTYPE html>
 <html lang="en">
@@ -106,8 +113,6 @@
     selectNewExpression()
 
     
-
-
     function selectNewExpression() {
         if (knowledge.length == 0) {
             expression.textContent = "Win!"

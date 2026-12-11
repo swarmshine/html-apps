@@ -1,12 +1,10 @@
 
 
-
 TODO: learn what composition even means
 TODO: search which option to take and whether preventDefault works proper with input and compostioned events
 
 
 A)
-
 
 input.addEventListener('input', (e) => {
   if (allowedRegex.test(input.value)) {
@@ -21,7 +19,6 @@ input.addEventListener('input', (e) => {
 });
 
 B)
-
 
     function isAnswerLocked() {
         return knowledge.length > 0 && expr().state === "correctAnswerEntered"
@@ -49,104 +46,3 @@ B)
     answer.addEventListener('input', enforceAnswerValue)
     // An IME may write its composed text once more when composition ends.
     answer.addEventListener('compositionend', enforceAnswerValue)
-
-
-
-
-math-generator.html — hang report analysis and suggested fixes
-================================================================
-
-Reported problem
-----------------
-On a mobile device the user answered 3x9 with "27." (trailing dot). The page
-showed the green "27" hint, coloured "27." red, and then froze: the input
-could be focused and the cursor moved, but backspace could not remove the dot.
-
-Status: analysis from reading the code only. Not reproduced on a device.
-No code has been changed.
-
-
-Root cause: dead-end in the "correctAnswerEntered" state
---------------------------------------------------------
-1. The user enters "27" and presses Enter. onEnter() marks it correct, sets
-   the state to "correctAnswerEntered" and starts the 750 ms auto-confirm
-   timer (lines 168-173).
-2. Within those 750 ms a "." gets into the input. The beforeinput guard at
-   line 99 is meant to block this, but on mobile keyboards it is unreliable
-   (see bug 2).
-3. For a type="number" input holding "27.", browsers may return "" from
-   answer.value because the text is not a valid number.
-4. The timer fires onEnter() again. Now "" == 27 is false, so the incorrect
-   branch runs: the input turns red and the green "27" appears
-   (lines 192-193).
-5. That branch only handles the "demonstrated" and "incorrectAnswerAccepted"
-   states (lines 195-201). The state stays "correctAnswerEntered" forever,
-   with no timer pending.
-6. From then on, beforeinput cancels every edit, including backspace, and the
-   keydown handler never clears the red colour. Pressing Enter just re-runs
-   the incorrect branch, so the page is stuck until reload.
-
-The exact timing of the dot (before or after Enter) depends on the browser,
-but any way the value changes during the 750 ms window ends in the same trap.
-
-
-Bugs and proposed fixes
------------------------
-
-1. The auto-confirm timer re-validates the input instead of just advancing.
-   Where: lines 180-188, 190-202, 216-218
-   Problem: a wrong value while in "correctAnswerEntered" leaves no way out.
-   Fix: split out an advance() function (remove the expression if learned,
-        then selectNewExpression()). The timer and a second Enter call
-        advance() directly, never the validation.
-
-2. beforeinput + preventDefault() is not a reliable lock.
-   Where: lines 99-103
-   Problem: on Android, input events during IME composition are not
-            cancelable, so characters can still get in.
-   Fix: drop this guard. With fix 1 the lock is no longer needed, since stray
-        keystrokes during the green flash are wiped by selectNewExpression().
-
-3. type="number" accepts ".", "-", "+", "e".
-   Where: line 35
-   Problem: malformed text is reported as "", so "27." is judged wrong or
-            behaves differently per browser.
-   Fix: use type="text" inputmode="numeric" pattern="[0-9]*", strip
-        non-digits in an "input" handler, and compare with
-        parseInt(answer.value, 10) === left * right.
-
-4. Enter detection relies on keydown.
-   Where: lines 88-97
-   Problem: Android soft keyboards often report key "Unidentified". The
-            iPhone numeric keypad has no Enter key at all, which matters once
-            fix 3 is applied.
-   Fix: wrap the input in a <form> and handle "submit", add
-        enterkeyhint="done", and add a visible OK button. Move the
-        "clear red colour" logic to the "input" event.
-
-5. correctAnswer.value = "" does nothing.
-   Where: line 139
-   Problem: a <span> has no value. The green hint is only cleared by accident
-            when a correct answer is entered.
-   Fix: correctAnswer.textContent = "".
-
-6. After "Win!", expr() is undefined.
-   Where: lines 83, 92-93, 100
-   Problem: any keystroke throws a TypeError in both handlers.
-   Fix: disable the input on win, or return early in the handlers when
-        knowledge.length === 0.
-
-7. Empty input + Enter counts as a wrong answer and records a cross.
-   Where: line 163
-   Fix: ignore Enter when the input is empty.
-
-8. for (i = 0; ...) creates an implicit global variable.
-   Where: line 124
-   Fix: for (let i = 0; ...).
-
-
-Priority
---------
-Fix 1 alone removes the hang.
-Fixes 3 and 4 remove the trigger and make mobile input predictable.
-The rest are minor.
