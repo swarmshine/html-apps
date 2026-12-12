@@ -148,6 +148,7 @@
     });
 
 
+    //Toggling readOnly on the input can lose the focus and dismiss the virtual keyboard on phones.
     function isInputForbidden() { return isWin || expr().state === "correctAnswerEntered" }
 
     answer.addEventListener('beforeinput', (event) => {
