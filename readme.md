@@ -1,0 +1,1 @@
+Project is served from `https://swarmshine.github.io/html-apps/math-generator.html`. Github pages publish `math-generator.html` file.
