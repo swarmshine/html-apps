@@ -85,6 +85,7 @@
         knowledge.splice(4)
     }
 
+    let isWin = false
 
 
     function expr() { return knowledge[expressionIndex] }
@@ -103,8 +104,25 @@
         }
     });
 
+
+    function isInputForbidden() { return isWin || expr().state === "correctAnswerEntered" }
+
     answer.addEventListener('beforeinput', (event) => {
-        if (expr().state === "correctAnswerEntered") {
+        if (isInputForbidden()) {
+            event.preventDefault()
+        }
+    });
+
+    //On Android with virtual keyboards 'beforeinput' is not sufficient, the event can still propagate.
+    //Therefore using 'input' and 'compositionend'
+    answer.addEventListener('input', (event) => {
+        if (isInputForbidden()) {
+            event.preventDefault()
+        }
+    });
+
+    answer.addEventListener('compositionend', (event) => {
+        if (isInputForbidden()) {
             event.preventDefault()
         }
     });
@@ -112,11 +130,11 @@
 
     selectNewExpression()
 
-    
     function selectNewExpression() {
         if (knowledge.length == 0) {
             expression.textContent = "Win!"
             expression.style.color = "green"
+            isWin = true
             clearInterval(timePassedTimerIntervalId)
             updateTimer()
         } else {
@@ -165,6 +183,8 @@
 
 
     function onEnter() {
+        if (isWin) return
+
         if (answer.value == expr().left * expr().right) {
             //correct answer
             answer.style.color = "green"
@@ -203,7 +223,7 @@
                 updateStats()
             } else if (expr().state === "incorrectAnswerAccepted") {
                 //do nothing until correct answer is provided
-            } else if(expr().state === "correctAnswerEntered") {
+            } else if (expr().state === "correctAnswerEntered") {
                 //correct answer was replaced because of the ui bag
                 selectNewExpression()
             }
