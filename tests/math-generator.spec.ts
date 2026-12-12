@@ -342,7 +342,7 @@ test.describe('last winning times', () => {
 
         await app.solveUntilWin()
 
-        await expect(app.lastWins).toHaveText('Last wins: 00:42')
+        await expect(app.lastWins).toHaveText('Last wins: [00:42]')
         // It is the last entry on the page.
         expect(await app.lastWins.evaluate((element) => element.parentElement?.lastElementChild === element)).toBe(true)
     })
@@ -353,12 +353,12 @@ test.describe('last winning times', () => {
         await app.solveUntilWin()
 
         await app.relaunch()
-        await expect(app.lastWins).toHaveText('Last wins: 00:42')
+        await expect(app.lastWins).toHaveText('Last wins: [00:42]')
         await expect(app.timer).toHaveText('00:00')
 
         await app.advanceTime(65_000)
         await app.solveUntilWin()
-        await expect(app.lastWins).toHaveText('Last wins: 00:42, 01:05')
+        await expect(app.lastWins).toHaveText('Last wins: [00:42, 01:05]')
     })
 
     test('only the last 5 are kept', async ({ app }) => {
@@ -370,21 +370,21 @@ test.describe('last winning times', () => {
             await app.relaunch()
         }
 
-        await expect(app.lastWins).toHaveText('Last wins: 00:02, 00:03, 00:04, 00:05, 00:06')
+        await expect(app.lastWins).toHaveText('Last wins: [00:02, 00:03, 00:04, 00:05, 00:06]')
     })
 
     test('a ?trim game and a full game share the same list', async ({ app }) => {
         await app.open({ trim: true, frozenClock: true })
         await app.advanceTime(7_000)
         await app.solveUntilWin()
-        await expect(app.lastWins).toHaveText('Last wins: 00:07')
+        await expect(app.lastWins).toHaveText('Last wins: [00:07]')
 
         await app.open()
-        await expect(app.lastWins).toHaveText('Last wins: 00:07')
+        await expect(app.lastWins).toHaveText('Last wins: [00:07]')
 
         await app.advanceTime(90_000)
         await app.solveUntilWin()
-        await expect(app.lastWins).toHaveText('Last wins: 00:07, 01:30')
+        await expect(app.lastWins).toHaveText('Last wins: [00:07, 01:30]')
     })
 
     test('unreadable saved data is ignored and replaced by the next win', async ({ app }) => {
@@ -396,9 +396,9 @@ test.describe('last winning times', () => {
 
         await app.advanceTime(3_000)
         await app.solveUntilWin()
-        await expect(app.lastWins).toHaveText('Last wins: 00:03')
+        await expect(app.lastWins).toHaveText('Last wins: [00:03]')
 
         await app.relaunch()
-        await expect(app.lastWins).toHaveText('Last wins: 00:03')
+        await expect(app.lastWins).toHaveText('Last wins: [00:03]')
     })
 })
