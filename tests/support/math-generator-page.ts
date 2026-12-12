@@ -36,6 +36,7 @@ export class MathGeneratorPage {
     readonly answer: Locator
     readonly hint: Locator
     readonly stats: Locator
+    readonly visualization: Locator
     readonly timer: Locator
     readonly notLearned: Locator
     readonly lastWins: Locator
@@ -45,6 +46,7 @@ export class MathGeneratorPage {
         this.answer = page.locator('#answer')
         this.hint = page.locator('#correctAnswer')
         this.stats = page.locator('#knowledge')
+        this.visualization = page.locator('#visualization')
         this.timer = page.locator('#timer')
         this.notLearned = page.locator('#not_learned')
         this.lastWins = page.locator('#last_wins')
@@ -87,6 +89,20 @@ export class MathGeneratorPage {
         const left = Number(match[1])
         const right = Number(match[2])
         return { left, right, text: `${left}×${right}`, product: left * right }
+    }
+
+    /**
+     * Reads the animal faces drawn under the expression, e.g. "🐵🐵×🦊🦊🦊🦊🦊".
+     * Each side is returned as a list of faces, one entry per face.
+     */
+    async currentVisualization(): Promise<{ left: string[]; right: string[] }> {
+        const shown = (await this.visualization.textContent()) ?? ''
+        const sides = shown.split('×')
+        if (sides.length !== 2) {
+            throw new Error(`Expected faces like "🐵🐵×🦊🦊🦊", but the page shows "${shown}"`)
+        }
+        // Array.from splits by code point; a face is one code point but two UTF-16 units.
+        return { left: Array.from(sides[0]), right: Array.from(sides[1]) }
     }
 
     /** Types a value into the answer field and presses Enter. */

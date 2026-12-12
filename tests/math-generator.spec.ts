@@ -305,6 +305,70 @@ test.describe('winning', () => {
     })
 })
 
+test.describe('animal visualization', () => {
+    test('sits between the expression and the timer', async ({ app }) => {
+        await app.open()
+
+        const order = await app.visualization.evaluate((element) => ({
+            tag: element.tagName,
+            previous: element.previousElementSibling?.className,
+            next: element.nextElementSibling?.id,
+        }))
+        expect(order).toEqual({ tag: 'DIV', previous: 'expression', next: 'timer' })
+    })
+
+    test('draws each factor with as many faces of one animal, a different animal per factor', async ({ app }) => {
+        await app.open()
+
+        for (let i = 0; i < 10; i++) {
+            const expression = await app.currentExpression()
+            const { left, right } = await app.currentVisualization()
+
+            expect(left, `left side of ${expression.text}`).toHaveLength(expression.left)
+            expect(right, `right side of ${expression.text}`).toHaveLength(expression.right)
+            expect(new Set(left).size, `left side of ${expression.text} mixes animals`).toBe(1)
+            expect(new Set(right).size, `right side of ${expression.text} mixes animals`).toBe(1)
+            expect(left[0], `${expression.text} uses one animal for both factors`).not.toBe(right[0])
+            expect(left[0]).toMatch(/^\p{Extended_Pictographic}$/u)
+            expect(right[0]).toMatch(/^\p{Extended_Pictographic}$/u)
+
+            await app.solve()
+        }
+    })
+
+    test('picks the animals at random', async ({ app }) => {
+        await app.open()
+
+        const pairs = new Set<string>()
+        for (let i = 0; i < 10; i++) {
+            const { left, right } = await app.currentVisualization()
+            pairs.add(left[0] + right[0])
+            await app.solve()
+        }
+        // 24 animals: ten identical pairs in a row cannot reasonably happen by chance.
+        expect(pairs.size).toBeGreaterThan(1)
+    })
+
+    test('stays the same while the expression is being answered', async ({ app }) => {
+        await app.open({ frozenClock: true })
+        const shown = await app.visualization.textContent()
+
+        const expression = await app.submitIncorrect()
+        await expect(app.visualization).toHaveText(shown!)
+
+        await app.submit(expression.product)
+        await expect(app.visualization).toHaveText(shown!)
+    })
+
+    test('is cleared when the game is won', async ({ app }) => {
+        await app.open({ trim: true })
+
+        await app.solveUntilWin()
+
+        await expect(app.visualization).toBeEmpty()
+    })
+})
+
 test.describe('timer', () => {
     test('counts the time since the game started as mm:ss', async ({ app }) => {
         await app.open({ frozenClock: true })

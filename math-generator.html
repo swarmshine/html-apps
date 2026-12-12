@@ -8,6 +8,8 @@
 	* Incorrect: the answer turns red and the correct answer shows up in green next to it. 
       The user has to type the correct answer before moving on. 
       The expression is remembered as "not learned" and will be asked again.
+	* Under the expression the two factors are drawn with animal faces: "2×5=" as "🐵🐵×🦊🦊🦊🦊🦊".
+	      Two different random animals are picked every time an expression is shown.
 	* When every expression is learned, "Win!" is shown and the timer stops.
       Timer measure the time that the user take to finish the game.
 	* The times of the last 5 wins are kept in localStorage, and shown the oldest on the left, the newest on the right.
@@ -34,6 +36,11 @@
         font-size: clamp(16px, 16px + 6vw, 64px);
 
     }
+
+    /* Sized so that the longest row, 9×9 (18 faces), still fits on one line of a phone screen. */
+    #visualization {
+        font-size: clamp(12px, 4vw, 48px);
+    }
 </style>
 
 <body>
@@ -44,6 +51,7 @@
             <span id="correctAnswer" style="color: green;"></span>
             <span id="knowledge"></span>
         </div>
+        <div id="visualization"></div>
         <div id="timer">00:00</div>
         <div id="not_learned">
         </div>
@@ -56,6 +64,7 @@
     let correctAnswer = document.getElementById("correctAnswer")
     let knowledgeElement = document.getElementById("knowledge")
     let notLearnedElement = document.getElementById("not_learned")
+    let visualizationElement = document.getElementById("visualization")
     let timerElement = document.getElementById("timer")
     let lastWinsElement = document.getElementById("last_wins")
 
@@ -130,6 +139,20 @@
 
     let isWin = false
 
+    //Single code point faces only, so that every animal is exactly one glyph.
+    const ANIMALS = [
+        '🐵', '🐶', '🐺', '🦊', '🐱', '🦁', '🐯', '🐴', '🦄', '🐮', '🐷', '🐗',
+        '🐭', '🐹', '🐰', '🐻', '🐨', '🐼', '🐸', '🐔', '🐧', '🐙', '🐥'
+    ]
+
+    //Draws the expression with animal faces, e.g. 2×5 as "🐵🐵×🦊🦊🦊🦊🦊".
+    //The two animals are always different, so the factors are easy to tell apart.
+    function visualize(left, right) {
+        let leftIndex = randomInclusive(0, ANIMALS.length - 1)
+        let rightIndex = (leftIndex + randomInclusive(1, ANIMALS.length - 1)) % ANIMALS.length
+        return `${ANIMALS[leftIndex].repeat(left)}×${ANIMALS[rightIndex].repeat(right)}`
+    }
+
 
     function expr() { return knowledge[expressionIndex] }
 
@@ -178,6 +201,7 @@
         if (knowledge.length == 0) {
             expression.textContent = "Win!"
             expression.style.color = "green"
+            visualizationElement.textContent = ""
             isWin = true
             clearInterval(timePassedTimerIntervalId)
             updateTimer()
@@ -202,6 +226,7 @@
             }
 
             expression.textContent = `${expr().left}×${expr().right}=`
+            visualizationElement.textContent = visualize(expr().left, expr().right)
             expr().state = "demonstrated"
         }
         answer.value = ""
