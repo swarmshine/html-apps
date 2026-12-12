@@ -149,7 +149,9 @@
                         options.push(i)
                     }
                 }
-                console.assert(options.length > 0, "No available expression to select.");
+                if (options.length === 0) {
+                    throw new Error(`No available expression to select: ${knowledge.length} expressions left, previous index ${prevExpressionIndex}.`)
+                }
 
                 expressionIndex = options[randomInclusive(0, options.length - 1)]
             }
