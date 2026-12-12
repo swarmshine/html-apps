@@ -1,0 +1,134 @@
+import path from 'node:path'
+import { pathToFileURL } from 'node:url'
+import { expect, type Locator, type Page } from '@playwright/test'
+
+const PAGE_URL = pathToFileURL(path.join(__dirname, '..', '..', 'math-generator.html')).href
+
+export const GREEN = 'rgb(0, 128, 0)'
+export const RED = 'rgb(255, 0, 0)'
+
+/** How long a correct answer stays on screen before the next expression is shown. */
+export const AUTO_ADVANCE_MS = 750
+
+/** Start of the fake clock used by tests that control time. */
+export const CLOCK_START = new Date('2026-01-01T10:00:00')
+
+export interface Expression {
+    left: number
+    right: number
+    /** The text as displayed without the trailing "=", e.g. "7×8". */
+    text: string
+    product: number
+}
+
+/**
+ * Page object for math-generator.html.
+ *
+ * Tests talk to the app only through what the user sees and does, so they keep
+ * working when the internals are refactored. If the markup changes, this is the
+ * only file that has to follow.
+ */
+export class MathGeneratorPage {
+    readonly expression: Locator
+    readonly answer: Locator
+    readonly hint: Locator
+    readonly stats: Locator
+    readonly timer: Locator
+    readonly notLearned: Locator
+
+    constructor(readonly page: Page) {
+        this.expression = page.locator('#expression')
+        this.answer = page.locator('#answer')
+        this.hint = page.locator('#correctAnswer')
+        this.stats = page.locator('#knowledge')
+        this.timer = page.locator('#timer')
+        this.notLearned = page.locator('#not_learned')
+    }
+
+    /**
+     * Opens the app. `trim` shortens the game to 4 expressions (the app's debug switch).
+     * `frozenClock` installs a fake clock paused at CLOCK_START, so that time only
+     * moves when the test calls `advanceTime`.
+     */
+    async open(options: { trim?: boolean; frozenClock?: boolean } = {}): Promise<void> {
+        if (options.frozenClock) {
+            await this.page.clock.install({ time: CLOCK_START })
+            await this.page.clock.pauseAt(CLOCK_START)
+        }
+        await this.page.goto(options.trim ? `${PAGE_URL}?trim=1` : PAGE_URL)
+    }
+
+    /** Moves the fake clock forward, firing the timers that become due. */
+    async advanceTime(ms: number): Promise<void> {
+        await this.page.clock.runFor(ms)
+    }
+
+    async isWon(): Promise<boolean> {
+        return (await this.expression.textContent()) === 'Win!'
+    }
+
+    /** Reads the expression on screen, e.g. "7×8=". */
+    async currentExpression(): Promise<Expression> {
+        const shown = (await this.expression.textContent()) ?? ''
+        const match = shown.match(/^(\d+)×(\d+)=$/)
+        if (!match) {
+            throw new Error(`Expected an expression like "7×8=", but the page shows "${shown}"`)
+        }
+        const left = Number(match[1])
+        const right = Number(match[2])
+        return { left, right, text: `${left}×${right}`, product: left * right }
+    }
+
+    /** Types a value into the answer field and presses Enter. */
+    async submit(value: number | string): Promise<void> {
+        await this.answer.fill(String(value))
+        await this.answer.press('Enter')
+    }
+
+    /** Submits the right answer; the page is left showing it in green. */
+    async submitCorrect(): Promise<Expression> {
+        const expression = await this.currentExpression()
+        await this.submit(expression.product)
+        return expression
+    }
+
+    /** Submits a wrong answer; the page is left showing it in red with the hint. */
+    async submitIncorrect(): Promise<Expression> {
+        const expression = await this.currentExpression()
+        await this.submit(expression.product + 1)
+        return expression
+    }
+
+    /** Presses Enter on a green answer to skip the pause before the next expression. */
+    async skipPause(): Promise<void> {
+        await expect(this.answer).toHaveCSS('color', GREEN)
+        await this.answer.press('Enter')
+    }
+
+    /** Answers correctly and moves straight on to the next expression. */
+    async solve(): Promise<Expression> {
+        const expression = await this.submitCorrect()
+        await this.skipPause()
+        return expression
+    }
+
+    /** Answers wrongly, then types the right answer and moves on to the next expression. */
+    async failThenCorrect(): Promise<Expression> {
+        const expression = await this.submitIncorrect()
+        await this.submit(expression.product)
+        await this.skipPause()
+        return expression
+    }
+
+    /** Solves expressions until "Win!"; returns them in the order they were asked. */
+    async solveUntilWin(maxSteps = 500): Promise<Expression[]> {
+        const asked: Expression[] = []
+        while (!(await this.isWon())) {
+            if (asked.length >= maxSteps) {
+                throw new Error(`The game was not won after ${maxSteps} correct answers`)
+            }
+            asked.push(await this.solve())
+        }
+        return asked
+    }
+}

@@ -1,0 +1,329 @@
+import { test as base, expect } from '@playwright/test'
+import { AUTO_ADVANCE_MS, GREEN, MathGeneratorPage, RED } from './support/math-generator-page'
+
+const test = base.extend<{ app: MathGeneratorPage; pageErrors: string[] }>({
+    pageErrors: async ({ page }, use) => {
+        const pageErrors: string[] = []
+        page.on('pageerror', (error) => pageErrors.push(error.message))
+        await use(pageErrors)
+    },
+
+    app: async ({ page, pageErrors }, use) => {
+        await use(new MathGeneratorPage(page))
+
+        // Every test also checks that the page did not throw while it was used.
+        expect(pageErrors, 'the page threw uncaught errors').toEqual([])
+    },
+})
+
+test.describe('starting a game', () => {
+    test('shows an expression, an empty answer field and zeroed counters', async ({ app }) => {
+        await app.open({ frozenClock: true })
+
+        await expect(app.page).toHaveTitle('Math generator')
+        await expect(app.expression).toHaveText(/^[2-9]×[2-9]=$/)
+        await expect(app.answer).toBeEditable()
+        await expect(app.answer).toHaveValue('')
+        await expect(app.hint).toBeEmpty()
+        await expect(app.stats).toHaveText('64/0')
+        await expect(app.notLearned).toBeEmpty()
+        await expect(app.timer).toHaveText('00:00')
+    })
+
+    test('?trim shortens the game to 4 expressions', async ({ app }) => {
+        await app.open({ trim: true })
+
+        await expect(app.stats).toHaveText('4/0')
+        const asked = await app.solveUntilWin()
+        expect(asked.map((e) => e.text).sort()).toEqual(['2×2', '2×3', '2×4', '2×5'])
+    })
+})
+
+test.describe('correct answer', () => {
+    test('turns green and shows no hint', async ({ app }) => {
+        await app.open({ frozenClock: true })
+
+        const expression = await app.submitCorrect()
+
+        await expect(app.answer).toHaveCSS('color', GREEN)
+        await expect(app.answer).toHaveValue(String(expression.product))
+        await expect(app.hint).toBeEmpty()
+        await expect(app.expression).toHaveText(`${expression.text}=`)
+    })
+
+    test(`moves to the next expression by itself after ${AUTO_ADVANCE_MS} ms`, async ({ app }) => {
+        await app.open({ frozenClock: true })
+        const expression = await app.submitCorrect()
+
+        await app.advanceTime(AUTO_ADVANCE_MS - 1)
+        await expect(app.expression).toHaveText(`${expression.text}=`)
+        await expect(app.answer).toHaveValue(String(expression.product))
+
+        await app.advanceTime(1)
+        await expect(app.expression).not.toHaveText(`${expression.text}=`)
+        await expect(app.expression).toHaveText(/^[2-9]×[2-9]=$/)
+        await expect(app.answer).toHaveValue('')
+        await expect(app.answer).not.toHaveCSS('color', GREEN)
+        await expect(app.stats).toHaveText('63/0')
+    })
+
+    test('pressing Enter again moves on without waiting', async ({ app }) => {
+        await app.open({ frozenClock: true })
+        const first = await app.submitCorrect()
+
+        await app.answer.press('Enter')
+
+        await expect(app.expression).not.toHaveText(`${first.text}=`)
+        await expect(app.answer).toHaveValue('')
+        await expect(app.stats).toHaveText('63/0')
+
+        // The pause that was skipped must not fire later and submit the empty field.
+        const second = await app.currentExpression()
+        await app.advanceTime(AUTO_ADVANCE_MS * 2)
+        await expect(app.expression).toHaveText(`${second.text}=`)
+        await expect(app.hint).toBeEmpty()
+        await expect(app.stats).toHaveText('63/0')
+    })
+
+    test('the answer cannot be edited while it is shown in green', async ({ app }) => {
+        await app.open({ frozenClock: true })
+        const expression = await app.submitCorrect()
+
+        await app.answer.press('End')
+        await app.answer.pressSequentially('5')
+        await app.answer.press('Backspace')
+        await app.answer.press('Delete')
+
+        await expect(app.answer).toHaveValue(String(expression.product))
+        await expect(app.answer).toHaveCSS('color', GREEN)
+    })
+
+    test('answered at the first attempt, the expression is learned and not asked again', async ({ app }) => {
+        await app.open({ trim: true })
+
+        const first = await app.solve()
+        await expect(app.stats).toHaveText('3/0')
+        await expect(app.notLearned).toBeEmpty()
+
+        const rest = await app.solveUntilWin()
+        expect(rest).toHaveLength(3)
+        expect(rest.map((e) => e.text)).not.toContain(first.text)
+    })
+})
+
+test.describe('incorrect answer', () => {
+    test('turns red and shows the correct answer next to it', async ({ app }) => {
+        await app.open()
+        const expression = await app.currentExpression()
+
+        await app.submit(expression.product + 1)
+
+        await expect(app.answer).toHaveCSS('color', RED)
+        await expect(app.answer).toHaveValue(String(expression.product + 1))
+        await expect(app.hint).toBeVisible()
+        await expect(app.hint).toHaveText(String(expression.product))
+        await expect(app.hint).toHaveCSS('color', GREEN)
+    })
+
+    test('an empty answer counts as incorrect', async ({ app }) => {
+        await app.open()
+        const expression = await app.currentExpression()
+
+        await app.answer.press('Enter')
+
+        await expect(app.hint).toHaveText(String(expression.product))
+        await expect(app.stats).toHaveText('64/1')
+    })
+
+    test('the expression stays until the correct answer is typed', async ({ app }) => {
+        await app.open({ frozenClock: true })
+        const expression = await app.submitIncorrect()
+
+        // Waiting or answering wrongly again does not move on.
+        await app.advanceTime(AUTO_ADVANCE_MS * 4)
+        await app.submit(expression.product + 2)
+        await expect(app.expression).toHaveText(`${expression.text}=`)
+        await expect(app.answer).toHaveCSS('color', RED)
+        await expect(app.hint).toHaveText(String(expression.product))
+
+        // The correct answer does: green first, then the next expression.
+        await app.submit(expression.product)
+        await expect(app.answer).toHaveCSS('color', GREEN)
+        await expect(app.hint).toBeEmpty()
+        await expect(app.expression).toHaveText(`${expression.text}=`)
+
+        await app.advanceTime(AUTO_ADVANCE_MS)
+        await expect(app.expression).not.toHaveText(`${expression.text}=`)
+        await expect(app.answer).toHaveValue('')
+    })
+
+    test('the red colour is cleared as soon as the user starts typing again', async ({ app }) => {
+        await app.open()
+        const expression = await app.submitIncorrect()
+        await expect(app.answer).toHaveCSS('color', RED)
+
+        await app.answer.press('Backspace')
+
+        await expect(app.answer).not.toHaveCSS('color', RED)
+        await expect(app.hint).toHaveText(String(expression.product))
+    })
+
+    test('is recorded once in the "not learned" list', async ({ app }) => {
+        await app.open()
+        const expression = await app.submitIncorrect()
+
+        await expect(app.stats).toHaveText('64/1')
+        await expect(app.notLearned).toHaveText(`${expression.text} [✗]`)
+
+        // Further wrong attempts at the same question are not counted again.
+        await app.submit(expression.product + 2)
+        await expect(app.stats).toHaveText('64/1')
+        await expect(app.notLearned).toHaveText(`${expression.text} [✗]`)
+
+        // Typing the correct answer after the hint does not count as knowing it.
+        await app.submit(expression.product)
+        await app.skipPause()
+        await expect(app.stats).toHaveText('64/1')
+        await expect(app.notLearned).toHaveText(`${expression.text} [✗]`)
+    })
+})
+
+test.describe('learning', () => {
+    test('a missed expression is asked again until it is answered correctly 5 times in a row', async ({ app }) => {
+        await app.open({ trim: true })
+        const missed = await app.failThenCorrect()
+
+        const asked = await app.solveUntilWin()
+
+        const timesAsked = new Map<string, number>()
+        for (const expression of asked) {
+            timesAsked.set(expression.text, (timesAsked.get(expression.text) ?? 0) + 1)
+        }
+        expect(Object.fromEntries(timesAsked)).toEqual({
+            '2×2': 1,
+            '2×3': 1,
+            '2×4': 1,
+            '2×5': 1,
+            [missed.text]: 5,
+        })
+    })
+
+    test('the "not learned" list shows the latest results of a missed expression', async ({ app }) => {
+        await app.open({ trim: true })
+        const missed = await app.failThenCorrect()
+
+        // Learn the other three, so that only the missed expression is left.
+        while ((await app.stats.textContent()) !== '1/1') {
+            const current = await app.currentExpression()
+            if (current.text === missed.text) {
+                // Keep its history at a single ✗ while the others are being solved.
+                await app.failThenCorrect()
+            } else {
+                await app.solve()
+            }
+        }
+        const failures = (await app.notLearned.innerText()).match(/✗/g)?.length ?? 0
+        const history = Array<string>(failures).fill('✗')
+
+        for (let i = 0; i < 4; i++) {
+            const current = await app.solve()
+            expect(current.text).toBe(missed.text)
+            history.push('✓')
+            await expect(app.notLearned).toHaveText(`${missed.text} [${history.slice(-5).join(',')}]`)
+            await expect(app.stats).toHaveText('1/1')
+        }
+    })
+
+    test('the same expression is never asked twice in a row while others remain', async ({ app }) => {
+        await app.open({ trim: true })
+
+        // Missed expressions stay in the game, so the pool keeps its 4 expressions.
+        let previous = await app.failThenCorrect()
+        for (let i = 0; i < 25; i++) {
+            const current = await app.failThenCorrect()
+            expect(current.text, `question ${i + 2} repeats the previous one`).not.toBe(previous.text)
+            previous = current
+        }
+        await expect(app.stats).toHaveText('4/4')
+    })
+})
+
+test.describe('winning', () => {
+    test('a full game asks every expression from 2×2 to 9×9 exactly once', async ({ app }) => {
+        await app.open()
+
+        const asked = await app.solveUntilWin()
+
+        const wholeTable: string[] = []
+        for (let left = 2; left <= 9; left++) {
+            for (let right = 2; right <= 9; right++) {
+                wholeTable.push(`${left}×${right}`)
+            }
+        }
+        expect(asked.map((e) => e.text).sort()).toEqual(wholeTable.sort())
+    })
+
+    test('shows "Win!" in green once everything is learned', async ({ app }) => {
+        await app.open({ trim: true })
+
+        await app.solveUntilWin()
+
+        await expect(app.expression).toHaveText('Win!')
+        await expect(app.expression).toHaveCSS('color', GREEN)
+        await expect(app.answer).toHaveValue('')
+        await expect(app.hint).toBeEmpty()
+        await expect(app.stats).toHaveText('0/0')
+        await expect(app.notLearned).toBeEmpty()
+    })
+
+    // Regression: the Enter press that ended the game used to reach the input
+    // handlers, which read the state of an expression that no longer existed and
+    // threw "Cannot read properties of undefined (reading 'state')".
+    test('does not throw errors, also when the user keeps typing after the win', async ({ app, pageErrors }) => {
+        await app.open({ trim: true })
+
+        await app.solveUntilWin()
+        await expect(app.expression).toHaveText('Win!')
+        expect(pageErrors).toEqual([])
+
+        await app.answer.pressSequentially('12')
+        await app.answer.press('Backspace')
+        await app.answer.press('Enter')
+
+        expect(pageErrors).toEqual([])
+        await expect(app.expression).toHaveText('Win!')
+        await expect(app.answer).toHaveValue('')
+        await expect(app.hint).toBeEmpty()
+        await expect(app.stats).toHaveText('0/0')
+    })
+})
+
+test.describe('timer', () => {
+    test('counts the time since the game started as mm:ss', async ({ app }) => {
+        await app.open({ frozenClock: true })
+        await expect(app.timer).toHaveText('00:00')
+
+        await app.advanceTime(1_000)
+        await expect(app.timer).toHaveText('00:01')
+
+        await app.advanceTime(58_000)
+        await expect(app.timer).toHaveText('00:59')
+
+        await app.advanceTime(1_000)
+        await expect(app.timer).toHaveText('01:00')
+
+        await app.advanceTime(9 * 60_000 + 5_000)
+        await expect(app.timer).toHaveText('10:05')
+    })
+
+    test('stops when the game is won', async ({ app }) => {
+        await app.open({ trim: true, frozenClock: true })
+        await app.advanceTime(42_000)
+
+        await app.solveUntilWin()
+        await expect(app.timer).toHaveText('00:42')
+
+        await app.advanceTime(60_000)
+        await expect(app.timer).toHaveText('00:42')
+    })
+})
