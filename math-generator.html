@@ -10,6 +10,7 @@
       The expression is remembered as "not learned" and will be asked again.
 	* When every expression is learned, "Win!" is shown and the timer stops.
       Timer measure the time that the user take to finish the game.
+	* The times of the last 5 wins are kept in localStorage, and shown the oldest on the left, the newest on the right.
 -->
 <!DOCTYPE html>
 <html lang="en">
@@ -46,6 +47,7 @@
         <div id="timer">00:00</div>
         <div id="not_learned">
         </div>
+        <div id="last_wins"></div>
     </div>
 </body>
 <script>
@@ -55,13 +57,19 @@
     let knowledgeElement = document.getElementById("knowledge")
     let notLearnedElement = document.getElementById("not_learned")
     let timerElement = document.getElementById("timer")
+    let lastWinsElement = document.getElementById("last_wins")
 
     let pageLoadTime = Date.now()
+    function secondsPassed() {
+        return Math.floor((Date.now() - pageLoadTime) / 1000)
+    }
+    function formatTime(seconds) {
+        let min = Math.floor(seconds / 60).toString().padStart(2, '0')
+        let sec = (seconds % 60).toString().padStart(2, '0')
+        return `${min}:${sec}`
+    }
     function updateTimer() {
-        let secondsPassed = (Date.now() - pageLoadTime) / 1000
-        let min = Math.floor(secondsPassed / 60).toString().padStart(2, '0')
-        let sec = Math.floor(secondsPassed % 60).toString().padStart(2, '0')
-        timerElement.textContent = `${min}:${sec}`
+        timerElement.textContent = formatTime(secondsPassed())
     }
     let timePassedTimerIntervalId = setInterval(updateTimer, 1000)
     updateTimer()
@@ -84,6 +92,41 @@
         //trim list of expressions for debug purpose
         knowledge.splice(4)
     }
+
+    const MAX_WIN_TIMES = 5
+    const WIN_TIMES_KEY = "mathGenerator.lastWinTimes"
+
+    //Winning times in seconds, the oldest first.
+    //localStorage may be unavailable or hold garbage; the game has to work anyway.
+    function loadWinTimes() {
+        try {
+            let stored = JSON.parse(localStorage.getItem(WIN_TIMES_KEY))
+            if (!Array.isArray(stored)) return []
+            return stored.filter(t => Number.isInteger(t) && t >= 0).slice(-MAX_WIN_TIMES)
+        } catch (e) {
+            return []
+        }
+    }
+
+    let winTimes = loadWinTimes()
+
+    function recordWinTime(seconds) {
+        winTimes.push(seconds)
+        winTimes = winTimes.slice(-MAX_WIN_TIMES)
+        try {
+            localStorage.setItem(WIN_TIMES_KEY, JSON.stringify(winTimes))
+        } catch (e) {
+            //not saved; the time is still shown until the page is closed
+        }
+        updateLastWins()
+    }
+
+    function updateLastWins() {
+        lastWinsElement.textContent = winTimes.length == 0
+            ? ""
+            : `Last wins: [${winTimes.map(formatTime).join(', ')}]`
+    }
+    updateLastWins()
 
     let isWin = false
 
@@ -137,6 +180,7 @@
             isWin = true
             clearInterval(timePassedTimerIntervalId)
             updateTimer()
+            recordWinTime(secondsPassed())
         } else {
             if (knowledge.length == 1) {
                 expressionIndex = 0

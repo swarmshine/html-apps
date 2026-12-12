@@ -13,6 +13,9 @@ export const AUTO_ADVANCE_MS = 750
 /** Start of the fake clock used by tests that control time. */
 export const CLOCK_START = new Date('2026-01-01T10:00:00')
 
+/** localStorage key under which the app keeps the times of the last wins. */
+export const WIN_TIMES_KEY = 'mathGenerator.lastWinTimes'
+
 export interface Expression {
     left: number
     right: number
@@ -35,6 +38,7 @@ export class MathGeneratorPage {
     readonly stats: Locator
     readonly timer: Locator
     readonly notLearned: Locator
+    readonly lastWins: Locator
 
     constructor(readonly page: Page) {
         this.expression = page.locator('#expression')
@@ -43,6 +47,7 @@ export class MathGeneratorPage {
         this.stats = page.locator('#knowledge')
         this.timer = page.locator('#timer')
         this.notLearned = page.locator('#not_learned')
+        this.lastWins = page.locator('#last_wins')
     }
 
     /**
@@ -56,6 +61,11 @@ export class MathGeneratorPage {
             await this.page.clock.pauseAt(CLOCK_START)
         }
         await this.page.goto(options.trim ? `${PAGE_URL}?trim=1` : PAGE_URL)
+    }
+
+    /** Starts a new game in the same browser, as if the user reopened the page. */
+    async relaunch(): Promise<void> {
+        await this.page.reload()
     }
 
     /** Moves the fake clock forward, firing the timers that become due. */

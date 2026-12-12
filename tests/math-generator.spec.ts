@@ -1,5 +1,11 @@
 import { test as base, expect } from '@playwright/test'
-import { AUTO_ADVANCE_MS, GREEN, MathGeneratorPage, RED } from './support/math-generator-page'
+import {
+    AUTO_ADVANCE_MS,
+    GREEN,
+    MathGeneratorPage,
+    RED,
+    WIN_TIMES_KEY,
+} from './support/math-generator-page'
 
 const test = base.extend<{ app: MathGeneratorPage; pageErrors: string[] }>({
     pageErrors: async ({ page }, use) => {
@@ -28,6 +34,7 @@ test.describe('starting a game', () => {
         await expect(app.stats).toHaveText('64/0')
         await expect(app.notLearned).toBeEmpty()
         await expect(app.timer).toHaveText('00:00')
+        await expect(app.lastWins).toBeEmpty()
     })
 
     test('?trim shortens the game to 4 expressions', async ({ app }) => {
@@ -325,5 +332,73 @@ test.describe('timer', () => {
 
         await app.advanceTime(60_000)
         await expect(app.timer).toHaveText('00:42')
+    })
+})
+
+test.describe('last winning times', () => {
+    test('the time of a win is shown at the bottom of the page', async ({ app }) => {
+        await app.open({ trim: true, frozenClock: true })
+        await app.advanceTime(42_000)
+
+        await app.solveUntilWin()
+
+        await expect(app.lastWins).toHaveText('Last wins: 00:42')
+        // It is the last entry on the page.
+        expect(await app.lastWins.evaluate((element) => element.parentElement?.lastElementChild === element)).toBe(true)
+    })
+
+    test('are kept between launches and listed from the oldest to the newest', async ({ app }) => {
+        await app.open({ trim: true, frozenClock: true })
+        await app.advanceTime(42_000)
+        await app.solveUntilWin()
+
+        await app.relaunch()
+        await expect(app.lastWins).toHaveText('Last wins: 00:42')
+        await expect(app.timer).toHaveText('00:00')
+
+        await app.advanceTime(65_000)
+        await app.solveUntilWin()
+        await expect(app.lastWins).toHaveText('Last wins: 00:42, 01:05')
+    })
+
+    test('only the last 5 are kept', async ({ app }) => {
+        await app.open({ trim: true, frozenClock: true })
+
+        for (let seconds = 1; seconds <= 6; seconds++) {
+            await app.advanceTime(seconds * 1_000)
+            await app.solveUntilWin()
+            await app.relaunch()
+        }
+
+        await expect(app.lastWins).toHaveText('Last wins: 00:02, 00:03, 00:04, 00:05, 00:06')
+    })
+
+    test('a ?trim game and a full game share the same list', async ({ app }) => {
+        await app.open({ trim: true, frozenClock: true })
+        await app.advanceTime(7_000)
+        await app.solveUntilWin()
+        await expect(app.lastWins).toHaveText('Last wins: 00:07')
+
+        await app.open()
+        await expect(app.lastWins).toHaveText('Last wins: 00:07')
+
+        await app.advanceTime(90_000)
+        await app.solveUntilWin()
+        await expect(app.lastWins).toHaveText('Last wins: 00:07, 01:30')
+    })
+
+    test('unreadable saved data is ignored and replaced by the next win', async ({ app }) => {
+        await app.open({ trim: true, frozenClock: true })
+        await app.page.evaluate((key) => localStorage.setItem(key, 'not json'), WIN_TIMES_KEY)
+
+        await app.relaunch()
+        await expect(app.lastWins).toBeEmpty()
+
+        await app.advanceTime(3_000)
+        await app.solveUntilWin()
+        await expect(app.lastWins).toHaveText('Last wins: 00:03')
+
+        await app.relaunch()
+        await expect(app.lastWins).toHaveText('Last wins: 00:03')
     })
 })
