@@ -150,7 +150,7 @@
     function visualize(left, right) {
         let leftIndex = randomInclusive(0, ANIMALS.length - 1)
         let rightIndex = (leftIndex + randomInclusive(1, ANIMALS.length - 1)) % ANIMALS.length
-        return `${ANIMALS[leftIndex].repeat(left)} × ${ANIMALS[rightIndex].repeat(right)}`
+        return `${ANIMALS[leftIndex].repeat(left)} ×\n${ANIMALS[rightIndex].repeat(right)}`
     }
 
 
@@ -226,7 +226,7 @@
             }
 
             expression.textContent = `${expr().left}×${expr().right}=`
-            visualizationElement.textContent = visualize(expr().left, expr().right)
+            visualizationElement.innerText = visualize(expr().left, expr().right)
             expr().state = "demonstrated"
         }
         answer.value = ""
