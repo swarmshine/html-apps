@@ -352,6 +352,19 @@ test.describe('animal visualization', () => {
         }
     })
 
+    test('every factor fits on its own line of a phone screen', async ({ app }) => {
+        await app.page.setViewportSize({ width: 320, height: 568 })
+        await app.open()
+
+        // A line that is too long wraps, which makes that drawing taller than the others.
+        const heights = new Set<number>()
+        while (!(await app.isWon())) {
+            heights.add((await app.visualization.boundingBox())!.height)
+            await app.solve()
+        }
+        expect(heights.size, `drawings differ in height: ${[...heights].join(', ')} px`).toBe(1)
+    })
+
     test('picks the animals at random', async ({ app }) => {
         await app.open()
 

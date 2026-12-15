@@ -8,7 +8,9 @@
 	* Incorrect: the answer turns red and the correct answer shows up in green next to it. 
       The user has to type the correct answer before moving on. 
       The expression is remembered as "not learned" and will be asked again.
-	* Under the expression the two factors are drawn with animal faces: "2×5=" as "🐵🐵×🦊🦊🦊🦊🦊".
+	* Under the expression the two factors are drawn with animal faces on two lines: "2×5=" as
+	      "🐵🐵 ×"
+	      "🦊🦊🦊🦊🦊"
 	      Two different random animals are picked every time an expression is shown.
 	* When every expression is learned, "Win!" is shown and the timer stops.
       Timer measure the time that the user take to finish the game.
@@ -37,9 +39,9 @@
 
     }
 
-    /* Sized so that the longest row, 9×9 (18 faces), still fits on one line of a phone screen. */
+    /* Each factor has its own line. Sized so that the longest line, 9 faces and "×", still fits on a phone screen. */
     #visualization {
-        font-size: clamp(12px, 4vw, 48px);
+        font-size: clamp(12px, 7.5vw, 90px);
     }
 </style>
 
@@ -145,7 +147,8 @@
         '🐭', '🐹', '🐰', '🐻', '🐨', '🐼', '🐸', '🐔', '🐧', '🐙', '🐥'
     ]
 
-    //Draws the expression with animal faces, e.g. 2×5 as "🐵🐵×🦊🦊🦊🦊🦊".
+    //Draws the expression with animal faces on two lines, e.g. 2×5 as "🐵🐵 ×\n🦊🦊🦊🦊🦊".
+    //The "\n" becomes a line break only when the text is assigned to innerText, not to textContent.
     //The two animals are always different, so the factors are easy to tell apart.
     function visualize(left, right) {
         let leftIndex = randomInclusive(0, ANIMALS.length - 1)
@@ -201,7 +204,7 @@
         if (knowledge.length == 0) {
             expression.textContent = "Win!"
             expression.style.color = "green"
-            visualizationElement.textContent = ""
+            visualizationElement.innerText = ""
             isWin = true
             clearInterval(timePassedTimerIntervalId)
             updateTimer()
