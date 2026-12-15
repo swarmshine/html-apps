@@ -365,6 +365,20 @@ test.describe('animal visualization', () => {
         expect(heights.size, `drawings differ in height: ${[...heights].join(', ')} px`).toBe(1)
     })
 
+    test('the faces are never larger than the text of the expression', async ({ app }) => {
+        await app.open()
+        const fontSize = (element: Element) => parseFloat(getComputedStyle(element).fontSize)
+
+        // From a small phone to a wide desktop screen.
+        for (const width of [320, 390, 768, 1024, 1280, 1920, 2560]) {
+            await app.page.setViewportSize({ width, height: 800 })
+
+            const faces = await app.visualization.evaluate(fontSize)
+            const text = await app.expression.evaluate(fontSize)
+            expect(faces, `faces on a ${width}px wide screen`).toBeLessThanOrEqual(text)
+        }
+    })
+
     test('picks the animals at random', async ({ app }) => {
         await app.open()
 

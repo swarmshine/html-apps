@@ -39,9 +39,10 @@
 
     }
 
-    /* Each factor has its own line. Sized so that the longest line, 9 faces and "×", still fits on a phone screen. */
+    /* Each factor has its own line. Sized so that the longest line, 9 faces and "×", still fits on a phone screen.
+       Capped at the size of the expression above, so that the faces are never larger than the main text. */
     #visualization {
-        font-size: clamp(12px, 7.5vw, 90px);
+        font-size: clamp(12px, 7.5vw, 64px);
     }
 </style>
 
