@@ -336,6 +336,22 @@ test.describe('animal visualization', () => {
         }
     })
 
+    test('draws the factors on two lines, the left one above the right one', async ({ app }) => {
+        await app.open()
+
+        for (let i = 0; i < 10; i++) {
+            const expression = await app.currentExpression()
+            const { left, right, lines } = await app.currentVisualization()
+
+            expect(lines, `lines of ${expression.text}`).toHaveLength(2)
+            expect(lines[0], `first line of ${expression.text}`).toContain(left.join(''))
+            expect(lines[0], `first line of ${expression.text}`).not.toContain(right[0])
+            expect(lines[1], `second line of ${expression.text}`).toBe(right.join(''))
+
+            await app.solve()
+        }
+    })
+
     test('picks the animals at random', async ({ app }) => {
         await app.open()
 

@@ -92,17 +92,28 @@ export class MathGeneratorPage {
     }
 
     /**
-     * Reads the animal faces drawn under the expression, e.g. "🐵🐵×🦊🦊🦊🦊🦊".
-     * Each side is returned as a list of faces, one entry per face.
+     * Reads the animal faces drawn under the expression, e.g. 2×5 as
+     *
+     *     🐵🐵 ×
+     *     🦊🦊🦊🦊🦊
+     *
+     * Each side is returned as a list of faces, one entry per face, without the
+     * spacing around "×". `lines` is the drawing as the user sees it, line by line.
      */
-    async currentVisualization(): Promise<{ left: string[]; right: string[] }> {
-        const shown = (await this.visualization.textContent()) ?? ''
+    async currentVisualization(): Promise<{ left: string[]; right: string[]; lines: string[] }> {
+        // innerText, unlike textContent, keeps the line breaks of the rendered page,
+        // however they are made (<br>, block elements, CSS white-space).
+        const shown = await this.visualization.innerText()
         const sides = shown.split('×')
         if (sides.length !== 2) {
-            throw new Error(`Expected faces like "🐵🐵×🦊🦊🦊", but the page shows "${shown}"`)
+            throw new Error(`Expected faces like "🐵🐵 × 🦊🦊🦊", but the page shows "${shown}"`)
         }
         // Array.from splits by code point; a face is one code point but two UTF-16 units.
-        return { left: Array.from(sides[0]), right: Array.from(sides[1]) }
+        return {
+            left: Array.from(sides[0].trim()),
+            right: Array.from(sides[1].trim()),
+            lines: shown.split('\n').map((line) => line.trim()).filter((line) => line !== ''),
+        }
     }
 
     /** Types a value into the answer field and presses Enter. */
