@@ -1,4 +1,6 @@
 {
+    // The tests and the configuration of the build; they run in Node.
+    // The code of the pages runs in a browser and is checked by src/tsconfig.json.
     "compilerOptions": {
         "target": "ES2022",
         "module": "preserve",
@@ -8,5 +10,5 @@
         "skipLibCheck": true,
         "types": ["node"]
     },
-    "include": ["playwright.config.ts", "tests/**/*.ts"]
+    "include": ["playwright.config.ts", "vite.config.mts", "tests/**/*.ts"]
 }

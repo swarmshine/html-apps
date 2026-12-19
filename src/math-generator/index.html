@@ -1,0 +1,107 @@
+<!--
+	MATH GENERATOR: a single-file trainer of the multiplication and the addition of single digit numbers.
+
+	This page is generated. math-generator.html in the repository root is built from
+	src/math-generator, this template and the TypeScript it loads, by `npm run build`
+	or `npm run dev`. Change the sources, not the built page.
+
+	The tabs at the top select the game. All three ask the 64 pairs of numbers from 2 and 2 to 9 and 9:
+	* "×": the multiplication table, from 2×2 to 9×9.
+	* "+": the addition table, from 2+2 to 9+9.
+	* "× +": the mix. Half of the pairs are multiplied and half are added; which ones is random in every game.
+	A tab starts a new game from the beginning. The tab of the game in progress does nothing until that game is won.
+	The selected tab is kept in localStorage, so the page opens on the game it was left on.
+
+	The user sees an expression ("7×8=" or "7+8="), types the answer and presses Enter.
+	* Correct: the answer turns green for 750 ms, then the next expression is shown automatically.
+      User may not wait for 750ms and press Enter to immediately show the next expression. 
+	* Incorrect: the answer turns red and the correct answer shows up in green next to it. 
+      The user has to type the correct answer before moving on. 
+      The expression is remembered as "not learned" and will be asked again.
+	* Under the expression the two numbers are drawn with animal faces on two lines: "2×5=" as
+	      "🐵🐵 ×"
+	      "🦊🦊🦊🦊🦊"
+	      and "2+5=" the same way with "+".
+	      Two different random animals are picked every time an expression is shown.
+	* When every expression is learned, "Win!" is shown and the timer stops.
+      Timer measure the time that the user take to finish the game.
+	* The times of the last 5 wins are kept in localStorage, and shown the oldest on the left, the newest on the right.
+	      Every game has its own list.
+-->
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Math generator</title>
+</head>
+
+<style>
+    body {
+        margin: 0;
+        padding: 0;
+    }
+
+    .container,
+    #timer,
+    .expression,
+    .expression input {
+        font-size: clamp(16px, 16px + 6vw, 64px);
+
+    }
+
+    /* The tabs share the width of the page, and are tall enough to be tapped with a finger. */
+    #modes {
+        display: flex;
+    }
+
+    #modes button {
+        flex: 1;
+        margin: 0;
+        padding: 0.3em 0;
+        border: none;
+        border-bottom: 0.15em solid transparent;
+        background: #eee;
+        color: #555;
+        font-family: inherit;
+        font-size: clamp(20px, 16px + 3vw, 40px);
+    }
+
+    #modes button[aria-pressed="true"] {
+        border-bottom-color: green;
+        background: none;
+        color: inherit;
+        font-weight: bold;
+    }
+
+    /* Each number has its own line. Sized so that the longest line, 9 faces and "×", still fits on a phone screen.
+       Capped at the size of the expression above, so that the faces are never larger than the main text. */
+    #visualization {
+        font-size: clamp(12px, 7.5vw, 64px);
+    }
+</style>
+
+<body>
+    <div id="modes" role="group" aria-label="Game">
+        <button type="button" data-mode="multiplication" aria-label="Multiplication">×</button>
+        <button type="button" data-mode="addition" aria-label="Addition">+</button>
+        <button type="button" data-mode="mix" aria-label="Mix">× +</button>
+    </div>
+    <div class="container">
+        <div class="expression">
+            <span id="expression"></span>
+            <input id="answer" type="number" style="width: 5ch;">
+            <span id="correctAnswer" style="color: green;"></span>
+            <span id="knowledge"></span>
+        </div>
+        <div id="visualization"></div>
+        <div id="timer">00:00</div>
+        <div id="not_learned">
+        </div>
+        <div id="last_wins"></div>
+    </div>
+</body>
+<script type="module" src="./main.ts"></script>
+
+</html>

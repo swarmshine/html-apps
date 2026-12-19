@@ -16,12 +16,21 @@ export const CLOCK_START = new Date('2026-01-01T10:00:00')
 /** localStorage key under which the app keeps the times of the last wins. */
 export const WIN_TIMES_KEY = 'mathGenerator.lastWinTimes'
 
+/** localStorage key under which the app keeps the tab that was selected last. */
+export const MODE_KEY = 'mathGenerator.mode'
+
+/** The games of the page, by the names of their tabs. */
+export type Mode = 'Multiplication' | 'Addition' | 'Mix'
+
 export interface Expression {
     left: number
     right: number
-    /** The text as displayed without the trailing "=", e.g. "7×8". */
+    /** The sign between the numbers. */
+    operation: '×' | '+'
+    /** The text as displayed without the trailing "=", e.g. "7×8" or "7+8". */
     text: string
-    product: number
+    /** The answer that the expression asks for. */
+    result: number
 }
 
 /**
@@ -32,6 +41,7 @@ export interface Expression {
  * only file that has to follow.
  */
 export class MathGeneratorPage {
+    readonly modes: Locator
     readonly expression: Locator
     readonly answer: Locator
     readonly hint: Locator
@@ -42,6 +52,7 @@ export class MathGeneratorPage {
     readonly lastWins: Locator
 
     constructor(readonly page: Page) {
+        this.modes = page.locator('#modes')
         this.expression = page.locator('#expression')
         this.answer = page.locator('#answer')
         this.hint = page.locator('#correctAnswer')
@@ -65,6 +76,16 @@ export class MathGeneratorPage {
         await this.page.goto(options.trim ? `${PAGE_URL}?trim=1` : PAGE_URL)
     }
 
+    /** The tab of a game. The selected one is pressed (`aria-pressed`). */
+    tab(mode: Mode): Locator {
+        return this.modes.getByRole('button', { name: mode, exact: true })
+    }
+
+    /** Taps the tab of a game, which starts that game from the beginning. */
+    async selectMode(mode: Mode): Promise<void> {
+        await this.tab(mode).click()
+    }
+
     /** Starts a new game in the same browser, as if the user reopened the page. */
     async relaunch(): Promise<void> {
         await this.page.reload()
@@ -79,16 +100,18 @@ export class MathGeneratorPage {
         return (await this.expression.textContent()) === 'Win!'
     }
 
-    /** Reads the expression on screen, e.g. "7×8=". */
+    /** Reads the expression on screen, e.g. "7×8=" or "7+8=". */
     async currentExpression(): Promise<Expression> {
         const shown = (await this.expression.textContent()) ?? ''
-        const match = shown.match(/^(\d+)×(\d+)=$/)
+        const match = shown.match(/^(\d+)([×+])(\d+)=$/)
         if (!match) {
-            throw new Error(`Expected an expression like "7×8=", but the page shows "${shown}"`)
+            throw new Error(`Expected an expression like "7×8=" or "7+8=", but the page shows "${shown}"`)
         }
         const left = Number(match[1])
-        const right = Number(match[2])
-        return { left, right, text: `${left}×${right}`, product: left * right }
+        const operation = match[2] as Expression['operation']
+        const right = Number(match[3])
+        const result = operation === '×' ? left * right : left + right
+        return { left, right, operation, text: `${left}${operation}${right}`, result }
     }
 
     /**
@@ -97,16 +120,17 @@ export class MathGeneratorPage {
      *     🐵🐵 ×
      *     🦊🦊🦊🦊🦊
      *
-     * Each side is returned as a list of faces, one entry per face, without the
-     * spacing around "×". `lines` is the drawing as the user sees it, line by line.
+     * and 2+5 the same way with "+". Each side is returned as a list of faces, one entry
+     * per face, without the sign and the spacing around it. `lines` is the drawing as the
+     * user sees it, line by line.
      */
     async currentVisualization(): Promise<{ left: string[]; right: string[]; lines: string[] }> {
         // innerText, unlike textContent, keeps the line breaks of the rendered page,
         // however they are made (<br>, block elements, CSS white-space).
         const shown = await this.visualization.innerText()
-        const sides = shown.split('×')
+        const sides = shown.split(/[×+]/)
         if (sides.length !== 2) {
-            throw new Error(`Expected faces like "🐵🐵 × 🦊🦊🦊", but the page shows "${shown}"`)
+            throw new Error(`Expected faces like "🐵🐵 × 🦊🦊🦊" or "🐵🐵 + 🦊🦊🦊", but the page shows "${shown}"`)
         }
         // Array.from splits by code point; a face is one code point but two UTF-16 units.
         return {
@@ -125,14 +149,14 @@ export class MathGeneratorPage {
     /** Submits the right answer; the page is left showing it in green. */
     async submitCorrect(): Promise<Expression> {
         const expression = await this.currentExpression()
-        await this.submit(expression.product)
+        await this.submit(expression.result)
         return expression
     }
 
     /** Submits a wrong answer; the page is left showing it in red with the hint. */
     async submitIncorrect(): Promise<Expression> {
         const expression = await this.currentExpression()
-        await this.submit(expression.product + 1)
+        await this.submit(expression.result + 1)
         return expression
     }
 
@@ -152,7 +176,7 @@ export class MathGeneratorPage {
     /** Answers wrongly, then types the right answer and moves on to the next expression. */
     async failThenCorrect(): Promise<Expression> {
         const expression = await this.submitIncorrect()
-        await this.submit(expression.product)
+        await this.submit(expression.result)
         await this.skipPause()
         return expression
     }

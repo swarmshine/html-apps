@@ -1,20 +1,32 @@
 <!--
-	MATH GENERATOR: a single-file multiplication table trainer.
-	No build step, no dependencies.
+	MATH GENERATOR: a single-file trainer of the multiplication and the addition of single digit numbers.
 
-	The user sees an expression ("7×8="), types the answer and presses Enter.
+	This page is generated. math-generator.html in the repository root is built from
+	src/math-generator, this template and the TypeScript it loads, by `npm run build`
+	or `npm run dev`. Change the sources, not the built page.
+
+	The tabs at the top select the game. All three ask the 64 pairs of numbers from 2 and 2 to 9 and 9:
+	* "×": the multiplication table, from 2×2 to 9×9.
+	* "+": the addition table, from 2+2 to 9+9.
+	* "× +": the mix. Half of the pairs are multiplied and half are added; which ones is random in every game.
+	A tab starts a new game from the beginning. The tab of the game in progress does nothing until that game is won.
+	The selected tab is kept in localStorage, so the page opens on the game it was left on.
+
+	The user sees an expression ("7×8=" or "7+8="), types the answer and presses Enter.
 	* Correct: the answer turns green for 750 ms, then the next expression is shown automatically.
       User may not wait for 750ms and press Enter to immediately show the next expression. 
 	* Incorrect: the answer turns red and the correct answer shows up in green next to it. 
       The user has to type the correct answer before moving on. 
       The expression is remembered as "not learned" and will be asked again.
-	* Under the expression the two factors are drawn with animal faces on two lines: "2×5=" as
+	* Under the expression the two numbers are drawn with animal faces on two lines: "2×5=" as
 	      "🐵🐵 ×"
 	      "🦊🦊🦊🦊🦊"
+	      and "2+5=" the same way with "+".
 	      Two different random animals are picked every time an expression is shown.
 	* When every expression is learned, "Win!" is shown and the timer stops.
       Timer measure the time that the user take to finish the game.
 	* The times of the last 5 wins are kept in localStorage, and shown the oldest on the left, the newest on the right.
+	      Every game has its own list.
 -->
 <!DOCTYPE html>
 <html lang="en">
@@ -23,6 +35,320 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Math generator</title>
+  <script type="module" crossorigin>// src/math-generator/random.ts
+/** A random integer between `min` and `max`, both included. */
+function randomInclusive(min, max) {
+	return min + Math.floor(Math.random() * (max - min + 1));
+}
+/** Puts the items in a random order. Changes the list that it is given, and returns it. */
+function shuffle(items) {
+	for (let i = items.length - 1; i > 0; i--) {
+		const j = randomInclusive(0, i);
+		const item = items[i];
+		items[i] = items[j];
+		items[j] = item;
+	}
+	return items;
+}
+// src/math-generator/knowledge.ts
+var SYMBOLS = {
+	multiplication: "×",
+	addition: "+"
+};
+/** The operations that a game of each mode asks. */
+var OPERATIONS = {
+	multiplication: ["multiplication"],
+	addition: ["addition"],
+	mix: ["multiplication", "addition"]
+};
+/** The sign of the operation of the expression: "×" or "+". */
+function symbolOf(expression) {
+	return SYMBOLS[expression.operation];
+}
+/** The expression as it is shown, without the "=": "7×8" or "7+8". */
+function textOf(expression) {
+	return `${expression.left}${symbolOf(expression)}${expression.right}`;
+}
+/** The answer that the expression asks for. */
+function resultOf(expression) {
+	return expression.operation === "multiplication" ? expression.left * expression.right : expression.left + expression.right;
+}
+/**
+* The expressions of a game, all of them still to be learned: one for every pair of numbers from 2 and 2 to 9 and 9.
+*
+* A game of one operation asks the whole table of it, from 2×2 to 9×9 or from 2+2 to 9+9.
+* The mix is as long as they are: every pair is asked once, half of the pairs multiplied and half added.
+* Which pair gets which operation is random, so every game of the mix is different.
+*/
+function createKnowledge(mode) {
+	const pairs = [];
+	for (let left = 2; left <= 9; left++) for (let right = 2; right <= 9; right++) pairs.push({
+		left,
+		right
+	});
+	const operations = OPERATIONS[mode];
+	const dealt = shuffle(pairs.map((_, i) => operations[i % operations.length]));
+	return pairs.map(({ left, right }, i) => ({
+		left,
+		right,
+		operation: dealt[i],
+		state: "notShown",
+		lastResults: []
+	}));
+}
+function pushAndKeepLast5(results, value) {
+	results.push(value);
+	if (results.length > 5) results.splice(0, results.length - 5);
+}
+// src/math-generator/modes.ts
+var MODES = [
+	"multiplication",
+	"addition",
+	"mix"
+];
+var DEFAULT_MODE = "multiplication";
+var MODE_KEY = "mathGenerator.mode";
+function isMode(value) {
+	return typeof value === "string" && MODES.includes(value);
+}
+function loadMode() {
+	try {
+		const stored = localStorage.getItem(MODE_KEY);
+		return isMode(stored) ? stored : DEFAULT_MODE;
+	} catch (_unused) {
+		return DEFAULT_MODE;
+	}
+}
+function saveMode(mode) {
+	try {
+		localStorage.setItem(MODE_KEY, mode);
+	} catch (_unused2) {}
+}
+// src/math-generator/time.ts
+/** Formats a number of seconds as "mm:ss". */
+function formatTime(seconds) {
+	return `${Math.floor(seconds / 60).toString().padStart(2, "0")}:${(seconds % 60).toString().padStart(2, "0")}`;
+}
+// src/math-generator/visualization.ts
+var ANIMALS = [
+	"🐵",
+	"🐶",
+	"🐺",
+	"🦊",
+	"🐱",
+	"🦁",
+	"🐯",
+	"🐴",
+	"🦄",
+	"🐮",
+	"🐷",
+	"🐗",
+	"🐭",
+	"🐹",
+	"🐰",
+	"🐻",
+	"🐨",
+	"🐼",
+	"🐸",
+	"🐔",
+	"🐧",
+	"🐙",
+	"🐥"
+];
+function visualize(left, symbol, right) {
+	const leftIndex = randomInclusive(0, ANIMALS.length - 1);
+	const rightIndex = (leftIndex + randomInclusive(1, ANIMALS.length - 1)) % ANIMALS.length;
+	return `${ANIMALS[leftIndex].repeat(left)} ${symbol}\n${ANIMALS[rightIndex].repeat(right)}`;
+}
+// src/math-generator/win-times.ts
+var WIN_TIMES_KEY = "mathGenerator.lastWinTimes";
+function keyOf(mode) {
+	return mode === "multiplication" ? WIN_TIMES_KEY : `${WIN_TIMES_KEY}.${mode}`;
+}
+function loadWinTimes(mode) {
+	try {
+		var _localStorage$getItem;
+		const stored = JSON.parse((_localStorage$getItem = localStorage.getItem(keyOf(mode))) !== null && _localStorage$getItem !== void 0 ? _localStorage$getItem : "null");
+		if (!Array.isArray(stored)) return [];
+		return stored.filter((t) => Number.isInteger(t) && t >= 0).slice(-5);
+	} catch (_unused) {
+		return [];
+	}
+}
+/** Adds a win to the list of the mode and saves it. Returns the new list, cut to the last few wins. */
+function addWinTime(mode, winTimes, seconds) {
+	const updated = [...winTimes, seconds].slice(-5);
+	try {
+		localStorage.setItem(keyOf(mode), JSON.stringify(updated));
+	} catch (_unused2) {}
+	return updated;
+}
+// src/math-generator/main.ts
+/** How long a correct answer stays green before the next expression is shown by itself. */
+var AUTO_CONFIRMATION_MS = 750;
+function element(id, type) {
+	const found = document.getElementById(id);
+	if (!(found instanceof type)) throw new Error(`The page has no ${type.name} with the id "${id}".`);
+	return found;
+}
+var expression = element("expression", HTMLElement);
+var answer = element("answer", HTMLInputElement);
+var correctAnswer = element("correctAnswer", HTMLElement);
+var knowledgeElement = element("knowledge", HTMLElement);
+var notLearnedElement = element("not_learned", HTMLElement);
+var visualizationElement = element("visualization", HTMLElement);
+var timerElement = element("timer", HTMLElement);
+var lastWinsElement = element("last_wins", HTMLElement);
+var modeButtons = Array.from(document.querySelectorAll("#modes button"));
+function modeOf(button) {
+	const mode = button.dataset.mode;
+	if (!isMode(mode)) throw new Error(`The page has a tab of an unknown mode "${mode}".`);
+	return mode;
+}
+var isTrimmed = Boolean(new URLSearchParams(window.location.search).get("trim"));
+var mode = loadMode();
+var knowledge = [];
+var expressionIndex = 0;
+var isWin = false;
+var winTimes = [];
+var gameStartTime = Date.now();
+var timePassedTimerIntervalId = null;
+function secondsPassed() {
+	return Math.floor((Date.now() - gameStartTime) / 1e3);
+}
+function updateTimer() {
+	timerElement.textContent = formatTime(secondsPassed());
+}
+function stopTimer() {
+	if (timePassedTimerIntervalId != null) {
+		clearInterval(timePassedTimerIntervalId);
+		timePassedTimerIntervalId = null;
+	}
+}
+function recordWinTime(seconds) {
+	winTimes = addWinTime(mode, winTimes, seconds);
+	updateLastWins();
+}
+function updateLastWins() {
+	lastWinsElement.textContent = winTimes.length == 0 ? "" : `Last wins: [${winTimes.map(formatTime).join(", ")}]`;
+}
+function expr() {
+	return knowledge[expressionIndex];
+}
+var autoConfirmationTimeoutId = null;
+function selectNewExpression() {
+	if (knowledge.length == 0) {
+		expression.textContent = "Win!";
+		expression.style.color = "green";
+		visualizationElement.innerText = "";
+		isWin = true;
+		stopTimer();
+		updateTimer();
+		recordWinTime(secondsPassed());
+	} else {
+		if (knowledge.length == 1) expressionIndex = 0;
+		else {
+			const prevExpressionIndex = expressionIndex;
+			const options = [];
+			for (let i = 0; i <= Math.min(9, knowledge.length - 1); i++) if (i != prevExpressionIndex) options.push(i);
+			if (options.length === 0) throw new Error(`No available expression to select: ${knowledge.length} expressions left, previous index ${prevExpressionIndex}.`);
+			expressionIndex = options[randomInclusive(0, options.length - 1)];
+		}
+		expression.textContent = `${textOf(expr())}=`;
+		visualizationElement.innerText = visualize(expr().left, symbolOf(expr()), expr().right);
+		expr().state = "demonstrated";
+	}
+	answer.value = "";
+	answer.style.color = "";
+	correctAnswer.textContent = "";
+	updateStats();
+}
+function updateStats() {
+	const attempted = knowledge.filter((e) => e.lastResults.length > 0);
+	knowledgeElement.textContent = `${knowledge.length}/${attempted.length}`;
+	notLearnedElement.innerText = attempted.map((e) => `${textOf(e)} [${e.lastResults.map((r) => r ? "✓" : "✗").join(",")}]`).join("\n");
+}
+function onEnter() {
+	if (isWin) return;
+	const result = resultOf(expr());
+	if (Number(answer.value) === result) {
+		answer.style.color = "green";
+		correctAnswer.textContent = "";
+		if (expr().state === "demonstrated") {
+			expr().state = "correctAnswerEntered";
+			pushAndKeepLast5(expr().lastResults, true);
+			scheduleAutoConfirmation();
+		} else if (expr().state === "incorrectAnswerAccepted") {
+			expr().state = "correctAnswerEntered";
+			scheduleAutoConfirmation();
+		} else if (expr().state === "correctAnswerEntered") {
+			cancelAutoConfirmation();
+			if (!expr().lastResults.includes(false)) knowledge.splice(expressionIndex, 1);
+			selectNewExpression();
+		}
+	} else {
+		answer.style.color = "red";
+		correctAnswer.textContent = String(result);
+		if (expr().state === "demonstrated") {
+			expr().state = "incorrectAnswerAccepted";
+			pushAndKeepLast5(expr().lastResults, false);
+			updateStats();
+		} else if (expr().state === "incorrectAnswerAccepted") {} else if (expr().state === "correctAnswerEntered") selectNewExpression();
+	}
+}
+function cancelAutoConfirmation() {
+	if (autoConfirmationTimeoutId != null) {
+		clearTimeout(autoConfirmationTimeoutId);
+		autoConfirmationTimeoutId = null;
+	}
+}
+function scheduleAutoConfirmation() {
+	cancelAutoConfirmation();
+	autoConfirmationTimeoutId = setTimeout(onEnter, AUTO_CONFIRMATION_MS);
+}
+answer.addEventListener("keydown", (event) => {
+	if (event.key === "Enter") onEnter();
+	else if (answer.style.color != "" && (expr().state === "incorrectAnswerAccepted" || expr().state === "demonstrated")) answer.style.color = "";
+});
+function isInputForbidden() {
+	return isWin || expr().state === "correctAnswerEntered";
+}
+answer.addEventListener("beforeinput", (event) => {
+	if (isInputForbidden()) event.preventDefault();
+});
+answer.addEventListener("input", (event) => {
+	if (isInputForbidden()) event.preventDefault();
+});
+answer.addEventListener("compositionend", (event) => {
+	if (isInputForbidden()) event.preventDefault();
+});
+/** Starts a new game of the mode from the beginning, in place of the game on screen. */
+function startGame(newMode) {
+	cancelAutoConfirmation();
+	mode = newMode;
+	for (const button of modeButtons) button.setAttribute("aria-pressed", String(modeOf(button) === mode));
+	knowledge = createKnowledge(mode);
+	if (isTrimmed) knowledge.splice(4);
+	expressionIndex = 0;
+	isWin = false;
+	expression.style.color = "";
+	winTimes = loadWinTimes(mode);
+	updateLastWins();
+	gameStartTime = Date.now();
+	stopTimer();
+	timePassedTimerIntervalId = setInterval(updateTimer, 1e3);
+	updateTimer();
+	selectNewExpression();
+}
+for (const button of modeButtons) button.addEventListener("click", () => {
+	const selected = modeOf(button);
+	if (selected !== mode || isWin) {
+		saveMode(selected);
+		startGame(selected);
+	}
+	answer.focus();
+});
+startGame(mode);</script>
 </head>
 
 <style>
@@ -39,7 +365,31 @@
 
     }
 
-    /* Each factor has its own line. Sized so that the longest line, 9 faces and "×", still fits on a phone screen.
+    /* The tabs share the width of the page, and are tall enough to be tapped with a finger. */
+    #modes {
+        display: flex;
+    }
+
+    #modes button {
+        flex: 1;
+        margin: 0;
+        padding: 0.3em 0;
+        border: none;
+        border-bottom: 0.15em solid transparent;
+        background: #eee;
+        color: #555;
+        font-family: inherit;
+        font-size: clamp(20px, 16px + 3vw, 40px);
+    }
+
+    #modes button[aria-pressed="true"] {
+        border-bottom-color: green;
+        background: none;
+        color: inherit;
+        font-weight: bold;
+    }
+
+    /* Each number has its own line. Sized so that the longest line, 9 faces and "×", still fits on a phone screen.
        Capped at the size of the expression above, so that the faces are never larger than the main text. */
     #visualization {
         font-size: clamp(12px, 7.5vw, 64px);
@@ -47,6 +397,11 @@
 </style>
 
 <body>
+    <div id="modes" role="group" aria-label="Game">
+        <button type="button" data-mode="multiplication" aria-label="Multiplication">×</button>
+        <button type="button" data-mode="addition" aria-label="Addition">+</button>
+        <button type="button" data-mode="mix" aria-label="Mix">× +</button>
+    </div>
     <div class="container">
         <div class="expression">
             <span id="expression"></span>
@@ -61,266 +416,5 @@
         <div id="last_wins"></div>
     </div>
 </body>
-<script>
-    let expression = document.getElementById("expression")
-    let answer = document.getElementById("answer")
-    let correctAnswer = document.getElementById("correctAnswer")
-    let knowledgeElement = document.getElementById("knowledge")
-    let notLearnedElement = document.getElementById("not_learned")
-    let visualizationElement = document.getElementById("visualization")
-    let timerElement = document.getElementById("timer")
-    let lastWinsElement = document.getElementById("last_wins")
-
-    let pageLoadTime = Date.now()
-    function secondsPassed() {
-        return Math.floor((Date.now() - pageLoadTime) / 1000)
-    }
-    function formatTime(seconds) {
-        let min = Math.floor(seconds / 60).toString().padStart(2, '0')
-        let sec = (seconds % 60).toString().padStart(2, '0')
-        return `${min}:${sec}`
-    }
-    function updateTimer() {
-        timerElement.textContent = formatTime(secondsPassed())
-    }
-    let timePassedTimerIntervalId = setInterval(updateTimer, 1000)
-    updateTimer()
-
-    let expressionIndex = 0
-    let knowledge = []
-    for (let left = 2; left <= 9; left++) {
-        for (let right = 2; right <= 9; right++) {
-            knowledge.push({
-                left: left,
-                right: right,
-                // "demonstrated"
-                state: "",
-                lastResults: []
-            })
-        }
-    }
-
-    if (new URLSearchParams(window.location.search).get("trim")) {
-        //trim list of expressions for debug purpose
-        knowledge.splice(4)
-    }
-
-    const MAX_WIN_TIMES = 5
-    const WIN_TIMES_KEY = "mathGenerator.lastWinTimes"
-
-    //Winning times in seconds, the oldest first.
-    //localStorage may be unavailable or hold garbage; the game has to work anyway.
-    function loadWinTimes() {
-        try {
-            let stored = JSON.parse(localStorage.getItem(WIN_TIMES_KEY))
-            if (!Array.isArray(stored)) return []
-            return stored.filter(t => Number.isInteger(t) && t >= 0).slice(-MAX_WIN_TIMES)
-        } catch (e) {
-            return []
-        }
-    }
-
-    let winTimes = loadWinTimes()
-
-    function recordWinTime(seconds) {
-        winTimes.push(seconds)
-        winTimes = winTimes.slice(-MAX_WIN_TIMES)
-        try {
-            localStorage.setItem(WIN_TIMES_KEY, JSON.stringify(winTimes))
-        } catch (e) {
-            //not saved; the time is still shown until the page is closed
-        }
-        updateLastWins()
-    }
-
-    function updateLastWins() {
-        lastWinsElement.textContent = winTimes.length == 0
-            ? ""
-            : `Last wins: [${winTimes.map(formatTime).join(', ')}]`
-    }
-    updateLastWins()
-
-    let isWin = false
-
-    //Single code point faces only, so that every animal is exactly one glyph.
-    const ANIMALS = [
-        '🐵', '🐶', '🐺', '🦊', '🐱', '🦁', '🐯', '🐴', '🦄', '🐮', '🐷', '🐗',
-        '🐭', '🐹', '🐰', '🐻', '🐨', '🐼', '🐸', '🐔', '🐧', '🐙', '🐥'
-    ]
-
-    //Draws the expression with animal faces on two lines, e.g. 2×5 as "🐵🐵 ×\n🦊🦊🦊🦊🦊".
-    //The "\n" becomes a line break only when the text is assigned to innerText, not to textContent.
-    //The two animals are always different, so the factors are easy to tell apart.
-    function visualize(left, right) {
-        let leftIndex = randomInclusive(0, ANIMALS.length - 1)
-        let rightIndex = (leftIndex + randomInclusive(1, ANIMALS.length - 1)) % ANIMALS.length
-        return `${ANIMALS[leftIndex].repeat(left)} ×\n${ANIMALS[rightIndex].repeat(right)}`
-    }
-
-
-    function expr() { return knowledge[expressionIndex] }
-
-    let autoConfirmationTimeoutId = 0
-
-
-    answer.addEventListener('keydown', function (event) {
-        if (event.key === 'Enter') {
-            onEnter()
-        } else {
-            if (answer.style.color != null && answer.style.color != "" &&
-                (expr().state === "incorrectAnswerAccepted" || expr().state === "demonstrated")) {
-                answer.style.color = ""
-            }
-        }
-    });
-
-
-    //Toggling readOnly on the input can lose the focus and dismiss the virtual keyboard on phones.
-    function isInputForbidden() { return isWin || expr().state === "correctAnswerEntered" }
-
-    answer.addEventListener('beforeinput', (event) => {
-        if (isInputForbidden()) {
-            event.preventDefault()
-        }
-    });
-
-    //On Android with virtual keyboards 'beforeinput' is not sufficient, the event can still propagate.
-    //Therefore using 'input' and 'compositionend'
-    answer.addEventListener('input', (event) => {
-        if (isInputForbidden()) {
-            event.preventDefault()
-        }
-    });
-
-    answer.addEventListener('compositionend', (event) => {
-        if (isInputForbidden()) {
-            event.preventDefault()
-        }
-    });
-
-
-    selectNewExpression()
-
-    function selectNewExpression() {
-        if (knowledge.length == 0) {
-            expression.textContent = "Win!"
-            expression.style.color = "green"
-            visualizationElement.innerText = ""
-            isWin = true
-            clearInterval(timePassedTimerIntervalId)
-            updateTimer()
-            recordWinTime(secondsPassed())
-        } else {
-            if (knowledge.length == 1) {
-                expressionIndex = 0
-            } else {
-                let prevExpressionIndex = expressionIndex
-
-                let options = new Array()
-                for (i = 0; i <= Math.min(9, knowledge.length - 1); i++) {
-                    if (i != prevExpressionIndex) {
-                        options.push(i)
-                    }
-                }
-                if (options.length === 0) {
-                    throw new Error(`No available expression to select: ${knowledge.length} expressions left, previous index ${prevExpressionIndex}.`)
-                }
-
-                expressionIndex = options[randomInclusive(0, options.length - 1)]
-            }
-
-            expression.textContent = `${expr().left}×${expr().right}=`
-            visualizationElement.innerText = visualize(expr().left, expr().right)
-            expr().state = "demonstrated"
-        }
-        answer.value = ""
-        answer.style.color = ""
-        correctAnswer.value = ""
-        updateStats()
-    }
-
-    function updateStats() {
-        knowledgeElement.textContent = `${knowledge.length}/${knowledge.filter(e => e.lastResults.length > 0).length}`
-        notLearnedElement.innerText = knowledge.filter(e => e.lastResults.length > 0).map(e => `${e.left}×${e.right} [${e.lastResults.map(r => {
-            if (r) { return '✓' } else { return '✗' }
-        })}]`).join('\n')
-    }
-
-    function randomInclusive(min, max) {
-        return min + Math.floor(Math.random() * (max - min + 1))
-    }
-
-    function pushAndKeepLast5(results, value) {
-        results.push(value)
-        if (results.length > 5) {
-            results.splice(0, (results.length - 5))
-        }
-    }
-
-
-    function onEnter() {
-        if (isWin) return
-
-        if (answer.value == expr().left * expr().right) {
-            //correct answer
-            answer.style.color = "green"
-            correctAnswer.textContent = ""
-
-            if (expr().state === "demonstrated") {
-                //correct answer from the first attempt
-                expr().state = "correctAnswerEntered"
-                pushAndKeepLast5(expr().lastResults, true)
-                //keep the green result
-                scheduleAutoConfirmation()
-            }
-            else if (expr().state === "incorrectAnswerAccepted") {
-                expr().state = "correctAnswerEntered"
-                //keep the green result
-                scheduleAutoConfirmation()
-            }
-            else if (expr().state === "correctAnswerEntered") {
-                cancelAutoConfirmation()
-                if (!expr().lastResults.includes(false)) {
-                    // correct answer from the the first attempt
-                    // or last 5 attempts are correct
-                    knowledge.splice(expressionIndex, 1)
-                }
-                selectNewExpression()
-            }
-
-        } else {
-            // incorrect answer
-            answer.style.color = "red"
-            correctAnswer.textContent = expr().left * expr().right
-
-            if (expr().state === "demonstrated") {
-                expr().state = "incorrectAnswerAccepted"
-                pushAndKeepLast5(expr().lastResults, false)
-                updateStats()
-            } else if (expr().state === "incorrectAnswerAccepted") {
-                //do nothing until correct answer is provided
-            } else if (expr().state === "correctAnswerEntered") {
-                //correct answer was replaced because of the ui bag
-                selectNewExpression()
-            }
-        }
-    }
-
-    function cancelAutoConfirmation() {
-        if (autoConfirmationTimeoutId != null) {
-            clearTimeout(autoConfirmationTimeoutId)
-            autoConfirmationTimeoutId = null
-        }
-    }
-    function scheduleAutoConfirmation() {
-        if (autoConfirmationTimeoutId != null) {
-            clearTimeout(autoConfirmationTimeoutId)
-            autoConfirmationTimeoutId = null
-        }
-        autoConfirmationTimeoutId = setTimeout(() => {
-            onEnter()
-        }, 750);
-    }
-</script>
 
 </html>

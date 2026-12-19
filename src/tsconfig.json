@@ -1,0 +1,17 @@
+{
+    // The code of the pages; it runs in a browser. The tests and the configuration of the build
+    // run in Node and are checked by the tsconfig.json of the repository root.
+    "compilerOptions": {
+        // Kept in step with the `build.target` of vite.config.mts: with these libraries the
+        // type check rejects browser features newer than the ones the build compiles for.
+        "target": "ES2017",
+        "lib": ["ES2017", "DOM"],
+        "module": "preserve",
+        "moduleResolution": "bundler",
+        "strict": true,
+        "noEmit": true,
+        "skipLibCheck": true,
+        "types": []
+    },
+    "include": ["**/*.ts"]
+}
